@@ -7,19 +7,27 @@
 
 Bot API only: 50 MB per upload and 20 MB per download, so 19 MB pieces need
 no MTProto keys. Settings come from the environment: TG_BOT_TOKEN,
-TG_CHAT_ID, RELAY_SECRET, WORKER and PAYLOAD (the dispatch's client_payload).
+TG_CHAT_ID, RELAY_SECRET and WORKER; the job itself is read from the event
+file, never from the environment, so it does not show in the public log.
+Nothing here prints a file name, job id or link: the repository is public.
 """
-import hashlib, hmac, io, json, os, sys, time
+import hashlib, hmac, io, json, os, re, sys, time
 import requests
 
 T = os.environ['TG_BOT_TOKEN']
 CHAT = os.environ['TG_CHAT_ID']
 SECRET = os.environ['RELAY_SECRET'].encode()
 WORKER = os.environ['WORKER'].rstrip('/')
-P = json.loads(os.environ['PAYLOAD'])
+P = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))['client_payload']
 JOB = P['id']
 PIECE = 19 * 1024 * 1024
 API = 'https://api.telegram.org/bot' + T
+
+
+def clean(text):
+    """An error message with every link and id taken out."""
+    text = re.sub(r'https?://\S+', '<url>', str(text))
+    return re.sub(r'[a-f0-9]{32}', '<id>', text)[:200]
 
 
 def signed(path, body):
@@ -38,7 +46,7 @@ def tg(method, tries=8, **kw):
             r = requests.post(API + '/' + method, timeout=300, **kw)
             j = r.json()
         except (requests.RequestException, ValueError) as e:
-            j = {'ok': False, 'description': str(e)[:200]}
+            j = {'ok': False, 'description': clean(e)}
         if j.get('ok'):
             return j['result']
         wait = (j.get('parameters') or {}).get('retry_after')
@@ -46,7 +54,7 @@ def tg(method, tries=8, **kw):
         if 'files' in kw:
             for f in kw['files'].values():
                 f[1].seek(0)
-    raise RuntimeError(method + ': ' + str(j.get('description'))[:150])
+    raise RuntimeError(method + ': ' + clean(j.get('description'))[:150])
 
 
 def store():
@@ -95,7 +103,7 @@ def restore():
             except Exception as e:  # noqa: BLE001 - retried, then reported
                 if n == 4:
                     raise
-                print('retry piece', i, str(e)[:120], flush=True)
+                print('retry piece', i, clean(e)[:120], flush=True)
                 time.sleep(5 * (n + 1))
         print('piece', i + 1, '/', len(info['parts']), flush=True)
     signed('/tg/rdone', {'id': JOB})
@@ -107,8 +115,8 @@ if __name__ == '__main__':
     try:
         store() if mode == 'store' else restore()
     except Exception as e:  # noqa: BLE001
-        print('FAILED', str(e)[:200])
+        print('FAILED', clean(e))
         try:
-            signed('/tg/fail' if mode == 'store' else '/tg/rfail', {'id': JOB, 'msg': str(e)[:200]})
+            signed('/tg/fail' if mode == 'store' else '/tg/rfail', {'id': JOB, 'msg': clean(e)})
         finally:
             sys.exit(1)

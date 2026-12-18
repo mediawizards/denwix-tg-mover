@@ -4,9 +4,6 @@ on:
     types: [store]
 permissions:
   contents: read
-concurrency:
-  group: store-${{ github.event.client_payload.id }}
-  cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -20,7 +17,4 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
           WORKER: https://denwix-gofile.denwix.workers.dev
-          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
-        run: |
-          echo "::add-mask::$(python3 -c 'import json,os;print(json.loads(os.environ["PAYLOAD"]).get("url","") or "-")')"
-          python3 tg.py store
+        run: python3 tg.py store
