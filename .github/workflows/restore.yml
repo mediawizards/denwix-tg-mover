@@ -2,7 +2,8 @@ name: restore
 on:
   repository_dispatch:
     types: [restore]
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: restore-${{ github.event.client_payload.id }}
   cancel-in-progress: false

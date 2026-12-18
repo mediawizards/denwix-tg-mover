@@ -2,7 +2,8 @@ name: store
 on:
   repository_dispatch:
     types: [store]
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: store-${{ github.event.client_payload.id }}
   cancel-in-progress: false
