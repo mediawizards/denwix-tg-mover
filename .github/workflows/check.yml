@@ -10,5 +10,5 @@ jobs:
           T: ${{ secrets.TG_BOT_TOKEN }}
           C: ${{ secrets.TG_CHAT_ID }}
         run: |
-          ME=$(curl -s "https://api.telegram.org/bot$T/getMe" | python3 -c "import json,sys;print(json.load(sys.stdin)['result']['id'])")
-          curl -s "https://api.telegram.org/bot$T/getChatMember?chat_id=$C&user_id=$ME" | python3 -c "import json,sys;r=json.load(sys.stdin).get('result',{});print('status',r.get('status'),'can_delete',r.get('can_delete_messages'))"
+          ME=$(curl -s --retry 4 --retry-all-errors -m 20 "https://api.telegram.org/bot$T/getMe" | python3 -c "import json,sys;print(json.load(sys.stdin)['result']['id'])")
+          curl -s --retry 4 --retry-all-errors -m 20 "https://api.telegram.org/bot$T/getChatMember?chat_id=$C&user_id=$ME" | python3 -c "import json,sys;r=json.load(sys.stdin).get('result',{});print('status',r.get('status'),'can_delete',r.get('can_delete_messages'))"
