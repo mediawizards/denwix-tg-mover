@@ -1,0 +1,19 @@
+name: probe
+on: workflow_dispatch
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bot and chats
+        env:
+          T: ${{ secrets.TG_BOT_TOKEN }}
+        run: |
+          curl -s "https://api.telegram.org/bot$T/getMe" | python3 -c "import json,sys;j=json.load(sys.stdin);print('getMe',j.get('ok'),j.get('result',{}).get('username'))"
+          curl -s "https://api.telegram.org/bot$T/getUpdates" | python3 -c "
+          import json,sys
+          j=json.load(sys.stdin)
+          for u in j.get('result',[]):
+            for k in ('channel_post','message','my_chat_member','chat_member'):
+              if k in u:
+                c=u[k]['chat'];print(k,c['id'],c.get('type'),c.get('title'),(u[k].get('new_chat_member') or {}).get('status',''))"
