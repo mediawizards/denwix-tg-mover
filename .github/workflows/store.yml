@@ -1,0 +1,25 @@
+name: store
+on:
+  repository_dispatch:
+    types: [store]
+permissions: {}
+concurrency:
+  group: store-${{ github.event.client_payload.id }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests
+      - name: store
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+          WORKER: https://denwix-gofile.denwix.workers.dev
+          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+        run: |
+          echo "::add-mask::$(python3 -c 'import json,os;print(json.loads(os.environ["PAYLOAD"]).get("url","") or "-")')"
+          python3 tg.py store
