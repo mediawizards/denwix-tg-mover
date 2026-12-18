@@ -19,6 +19,8 @@ jobs:
           cut=$(date -u -d '6 hours ago' +%s)
           gh api --paginate "repos/$R/actions/runs?status=completed&per_page=100" -q '.workflow_runs[] | "\(.id) \(.created_at)"' |
           while read -r id at; do
-            [ "$(date -u -d "$at" +%s)" -lt "$cut" ] && gh api -X DELETE "repos/$R/actions/runs/$id" >/dev/null && n=$((n+1))
+            if [ "$(date -u -d "$at" +%s)" -lt "$cut" ]; then
+              gh api -X DELETE "repos/$R/actions/runs/$id" >/dev/null || true
+            fi
           done
           echo done
