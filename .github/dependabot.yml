@@ -1,0 +1,16 @@
+# Keeps every GitHub Action in .github/workflows on its newest version.
+# Dependabot checks weekly and opens one grouped PR; dependabot-automerge.yml merges it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "03:00"
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

@@ -1,0 +1,43 @@
+name: dependabot-automerge
+# Self-repair for action updates: merges Dependabot's GitHub Actions PRs as soon as they open,
+# and a daily sweep retries any that are still open (e.g. a merge that failed or a conflict
+# Dependabot has since rebased). Nothing to do by hand when GitHub retires a Node version.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to merge now (blank = all open Dependabot PRs)"
+        required: false
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  merge:
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ONE: ${{ github.event.pull_request.number || inputs.pr }}
+    steps:
+      - name: Merge
+        run: |
+          if [ -n "$ONE" ]; then prs="$ONE"
+          else prs=$(gh pr list -R "$REPO" --author app/dependabot --state open --json number --jq '.[].number'); fi
+          [ -z "$prs" ] && { echo "no Dependabot PRs open"; exit 0; }
+          fail=0
+          for n in $prs; do
+            for try in 1 2 3; do
+              if gh pr merge "$n" -R "$REPO" --squash --delete-branch; then echo "merged #$n"; break; fi
+              if [ $try = 3 ]; then
+                echo "::warning::#$n not merged, asking Dependabot to rebase; daily sweep will retry"
+                gh pr comment "$n" -R "$REPO" --body "@dependabot rebase" || true
+                fail=1
+              else sleep 20; fi
+            done
+          done
+          exit 0
