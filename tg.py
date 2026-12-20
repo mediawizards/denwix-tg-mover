@@ -70,6 +70,36 @@ def store():
         raise RuntimeError('empty source')
     n = (size + PIECE - 1) // PIECE
     parts = []
+    try:
+        send_pieces(name, path, n, parts)
+    except Exception:
+        # Pieces already in the group but never reported would stay there for
+        # good (nothing knows their ids), so they go before the failure is told.
+        drop([x['m'] for x in parts])
+        raise
+    # Reported with retries: once the Worker has the ids it owns their
+    # deletion (at the paste's expiry, or at once if the job is already over).
+    for t in range(4):
+        try:
+            signed('/tg/done', {'id': JOB, 'parts': parts, 'size': size})
+            break
+        except Exception:  # noqa: BLE001
+            if t == 3:
+                drop([x['m'] for x in parts])
+                raise
+            time.sleep(10 * (t + 1))
+    print('stored', size, 'bytes in', n, 'pieces')
+
+
+def drop(ids):
+    for i in range(0, len(ids), 100):
+        try:
+            tg('deleteMessages', tries=3, json={'chat_id': CHAT, 'message_ids': ids[i:i + 100]})
+        except Exception as e:  # noqa: BLE001 - best effort, reported in the log
+            print('could not delete pieces', clean(e), flush=True)
+
+
+def send_pieces(name, path, n, parts):
     with open(path, 'rb') as src:
         for i in range(n):
             buf = io.BytesIO(src.read(PIECE))
@@ -80,8 +110,6 @@ def store():
             parts.append({'m': res['message_id'], 'f': doc['file_id'], 's': doc.get('file_size', 0)})
             print('piece', i + 1, '/', n, flush=True)
             time.sleep(3.2)  # groups take about 20 messages a minute
-    signed('/tg/done', {'id': JOB, 'parts': parts, 'size': size})
-    print('stored', size, 'bytes in', n, 'pieces')
 
 
 def restore():
