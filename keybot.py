@@ -294,6 +294,7 @@ def main():
     fixed = []
     failed = []
     skipped = []
+    paused = []
     auth_rows = []
     for a in targets[:MAX_ACCOUNTS]:
         email = a["email"].strip()
@@ -301,6 +302,13 @@ def main():
         if not pw:
             skipped.append(email)
             print("SKIP (no password):", email)
+            continue
+        # Respect a cooldown from earlier login failures so we never hammer
+        # 1fichier into banning the account or IP. FORCE bypasses it on purpose.
+        cool = int(a.get("cool") or 0)
+        if cool > 0 and email.lower() not in force:
+            paused.append((email, cool))
+            print("PAUSED (cooldown %ds):" % cool, email)
             continue
         print("FIX:", email)
         key, reason = regen_key(email, pw)
@@ -344,6 +352,9 @@ def main():
                 "lost_session": "sign-in did not stick",
             }.get(r, r)
             lines.append("  \u2022 %s (%s)" % (e, hint))
+    if paused:
+        lines.append("\u23f3 %d account(s) cooling down after a failed sign-in (retried later):" % len(paused))
+        lines += ["  \u2022 %s (~%d min left)" % (e, max(1, c // 60)) for e, c in paused]
     if skipped:
         lines.append("\u2139\ufe0f %d dead account(s) have no saved password \u2014 add it in the panel:" % len(skipped))
         lines += ["  \u2022 %s" % e for e in skipped]
