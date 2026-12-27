@@ -1,7 +1,7 @@
 name: keybot
 on:
   schedule:
-    - cron: '*/10 * * * *'   # every ~10 min: replace any dead 1fichier key
+    - cron: '*/15 * * * *'   # every ~15 min: replace any dead 1fichier key
   workflow_dispatch:
     inputs:
       force:
