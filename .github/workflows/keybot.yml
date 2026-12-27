@@ -1,7 +1,7 @@
 name: keybot
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'   # every ~15 min, off the congested :00/:15 boundaries so GitHub actually fires it
+    - cron: '17,47 * * * *'   # every 30 min at :17/:47 - minutes GitHub reliably fires in this repo (high-frequency */N crons were skipped)
   workflow_dispatch:
     inputs:
       force:
