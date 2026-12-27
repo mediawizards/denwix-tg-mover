@@ -204,11 +204,14 @@ def main():
     check = {x.strip().lower() for x in os.environ.get("CHECK", "").split(",") if x.strip()}
     if check:
         by = {(a.get("email") or "").strip().lower(): a for a in accounts}
+        if check & {"all", "*"}:
+            todo = [a for a in accounts if (a.get("email") or "").strip()]
+        else:
+            todo = [by.get(em, {"email": em, "_missing": True}) for em in check]
         out = []
-        for em in check:
-            a = by.get(em)
-            if not a:
-                out.append("  \u2022 %s \u2014 not in panel" % em)
+        for a in todo:
+            if a.get("_missing"):
+                out.append("  \u2022 %s \u2014 not in panel" % a["email"])
                 continue
             if not (a.get("pw") or ""):
                 out.append("  \u2022 %s \u2014 no password saved" % a["email"])
