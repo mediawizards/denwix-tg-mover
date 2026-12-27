@@ -111,6 +111,27 @@ def _toggle(s):
         return {"_err": "post_api:%s" % type(e).__name__}
 
 
+def check_login(email, password):
+    """Safe test: sign in and reach the console, but NEVER touch the key.
+    Returns (True, note) if the datacenter IP can log in, else (False, reason)."""
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    try:
+        s.post(LOGIN, data={"mail": email, "pass": password, "lt": "on", "valider": "Sign in"},
+               timeout=TIMEOUT)
+        html = s.get(PARAMS, timeout=TIMEOUT).text
+    except Exception as e:
+        return False, "network:%s" % type(e).__name__
+    if "Logout" not in html and "logout.pl" not in html.lower():
+        if re.search(r"2fa|two-factor|authentication code", html, re.I):
+            return False, "needs_2fa"
+        return False, "login_failed"
+    if not TOKEN_RE.search(html):
+        return False, "no_console_token"
+    state = "key on" if "Disable API access" in html else "key off"
+    return True, state
+
+
 def regen_key(email, password):
     """Sign in and return (new_key, None) or (None, reason). Never logs secrets."""
     s = requests.Session()
@@ -166,6 +187,28 @@ def main():
         return 1
 
     accounts = data.get("accounts") or []
+
+    # CHECK=email1,email2 : safe login-only probe (no key change) to prove the
+    # datacenter IP can sign in to 1fichier. Reports and returns.
+    check = {x.strip().lower() for x in os.environ.get("CHECK", "").split(",") if x.strip()}
+    if check:
+        by = {(a.get("email") or "").strip().lower(): a for a in accounts}
+        out = []
+        for em in check:
+            a = by.get(em)
+            if not a:
+                out.append("  \u2022 %s \u2014 not in panel" % em)
+                continue
+            if not (a.get("pw") or ""):
+                out.append("  \u2022 %s \u2014 no password saved" % a["email"])
+                continue
+            ok, note = check_login(a["email"], a["pw"])
+            print("CHECK %s -> %s %s" % (a["email"], ok, note))
+            out.append("  %s %s \u2014 %s" % ("\u2705" if ok else "\u26a0\ufe0f", a["email"], "login OK, " + note if ok else note))
+            time.sleep(2)
+        tg("Denwix key-bot login test\n" + "\n".join(out))
+        return 0
+
     dead = [a for a in accounts if a.get("st") == "dead" and (a.get("email") or "").strip()]
     # FORCE=email1,email2 regenerates those accounts even if not dead (a safe
     # "rotate / test this account now"); handy to prove the bot end to end.
