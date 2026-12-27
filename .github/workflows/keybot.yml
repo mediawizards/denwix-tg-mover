@@ -2,7 +2,12 @@ name: keybot
 on:
   schedule:
     - cron: '*/10 * * * *'   # every ~10 min: replace any dead 1fichier key
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Comma-separated e-mails to rotate now (test), even if not dead'
+        required: false
+        default: ''
   repository_dispatch:
     types: [f1-key-dead]
 permissions:
@@ -22,4 +27,5 @@ jobs:
           FADMIN_SECRET: ${{ secrets.FADMIN_SECRET }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          FORCE: ${{ github.event.inputs.force }}
         run: python3 keybot.py

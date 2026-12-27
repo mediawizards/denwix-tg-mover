@@ -167,14 +167,20 @@ def main():
 
     accounts = data.get("accounts") or []
     dead = [a for a in accounts if a.get("st") == "dead" and (a.get("email") or "").strip()]
-    print("accounts=%d dead=%d" % (len(accounts), len(dead)))
-    if not dead:
+    # FORCE=email1,email2 regenerates those accounts even if not dead (a safe
+    # "rotate / test this account now"); handy to prove the bot end to end.
+    force = {x.strip().lower() for x in os.environ.get("FORCE", "").split(",") if x.strip()}
+    forced = [a for a in accounts
+              if (a.get("email") or "").strip().lower() in force and a not in dead]
+    targets = dead + forced
+    print("accounts=%d dead=%d forced=%d" % (len(accounts), len(dead), len(forced)))
+    if not targets:
         return 0
 
     fixed = []
     failed = []
     skipped = []
-    for a in dead[:MAX_ACCOUNTS]:
+    for a in targets[:MAX_ACCOUNTS]:
         email = a["email"].strip()
         pw = a.get("pw") or ""
         if not pw:
