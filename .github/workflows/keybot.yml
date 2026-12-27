@@ -1,7 +1,7 @@
 name: keybot
 on:
   schedule:
-    - cron: '*/15 * * * *'   # every ~15 min: replace any dead 1fichier key
+    - cron: '7,22,37,52 * * * *'   # every ~15 min, off the congested :00/:15 boundaries so GitHub actually fires it
   workflow_dispatch:
     inputs:
       force:
