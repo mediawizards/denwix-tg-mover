@@ -208,6 +208,28 @@ def regen_key(email, password):
     return None, "no_key_returned"
 
 
+def _flag_reason(reason):
+    """Map a login failure to a short code the panel understands, but ONLY for
+    problems the owner can act on (a wrong password, 2FA, a captcha). Transient
+    or IP-side failures return None so we never cry 'wrong password' falsely."""
+    r = (reason or "").strip().lower()
+    for code in ("bad_password", "needs_2fa", "captcha"):
+        if r.startswith(code):
+            return code
+    return None
+
+
+def report_auth(rows):
+    """Tell the panel how sign-in went per account: [{email, ok, reason}]."""
+    rows = [x for x in rows if x.get("email")]
+    if not rows:
+        return
+    try:
+        fadmin({"a": "authstat", "rows": rows})
+    except Exception as e:
+        print("authstat failed:", type(e).__name__, e, file=sys.stderr)
+
+
 # --------------------------------------------------------------- main
 
 def main():
@@ -233,6 +255,7 @@ def main():
         else:
             todo = [by.get(em, {"email": em, "_missing": True}) for em in check]
         out = []
+        auth_rows = []
         for a in todo:
             if a.get("_missing"):
                 out.append("  \u2022 %s \u2014 not in panel" % a["email"])
@@ -244,24 +267,34 @@ def main():
             print("CHECK %s -> %s %s (pwlen=%d)" % (a["email"], ok, note, len(a["pw"])))
             tail = "" if ok else " [saved password length: %d]" % len(a["pw"])
             out.append("  %s %s \u2014 %s%s" % ("\u2705" if ok else "\u26a0\ufe0f", a["email"], "login OK, " + note if ok else note, tail))
+            if ok:
+                auth_rows.append({"email": a["email"], "ok": True})
+            else:
+                fr = _flag_reason(note)
+                if fr:
+                    auth_rows.append({"email": a["email"], "ok": False, "reason": fr})
             time.sleep(2)
+        report_auth(auth_rows)  # so the panel shows "Wrong password" etc.
         tg("Denwix key-bot login test\n" + "\n".join(out))
         return 0
 
-    dead = [a for a in accounts if a.get("st") == "dead" and (a.get("email") or "").strip()]
-    # FORCE=email1,email2 regenerates those accounts even if not dead (a safe
+    # A dead key, or a brand-new account the owner added with only an e-mail +
+    # password (st 'nokey') for the bot to mint the first key.
+    need = [a for a in accounts if a.get("st") in ("dead", "nokey") and (a.get("email") or "").strip()]
+    # FORCE=email1,email2 regenerates those accounts even if not due (a safe
     # "rotate / test this account now"); handy to prove the bot end to end.
     force = {x.strip().lower() for x in os.environ.get("FORCE", "").split(",") if x.strip()}
     forced = [a for a in accounts
-              if (a.get("email") or "").strip().lower() in force and a not in dead]
-    targets = dead + forced
-    print("accounts=%d dead=%d forced=%d" % (len(accounts), len(dead), len(forced)))
+              if (a.get("email") or "").strip().lower() in force and a not in need]
+    targets = need + forced
+    print("accounts=%d need=%d forced=%d" % (len(accounts), len(need), len(forced)))
     if not targets:
         return 0
 
     fixed = []
     failed = []
     skipped = []
+    auth_rows = []
     for a in targets[:MAX_ACCOUNTS]:
         email = a["email"].strip()
         pw = a.get("pw") or ""
@@ -274,6 +307,9 @@ def main():
         if not key:
             failed.append((email, reason))
             print("  FAIL:", reason)
+            fr = _flag_reason(reason)
+            if fr:
+                auth_rows.append({"email": email, "ok": False, "reason": fr})
             time.sleep(4)
             continue
         try:
@@ -284,11 +320,14 @@ def main():
             reason = "setkey_error:%s" % type(e).__name__
         if ok:
             fixed.append(email)
+            auth_rows.append({"email": email, "ok": True})  # login worked: clear any flag
             print("  OK: key replaced")
         else:
             failed.append((email, reason if not key else "setkey_rejected"))
             print("  FAIL: setkey rejected")
         time.sleep(4)
+
+    report_auth(auth_rows)
 
     # ---- report
     lines = []
