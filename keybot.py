@@ -232,8 +232,9 @@ def main():
                 out.append("  \u2022 %s \u2014 no password saved" % a["email"])
                 continue
             ok, note = check_login(a["email"], a["pw"])
-            print("CHECK %s -> %s %s" % (a["email"], ok, note))
-            out.append("  %s %s \u2014 %s" % ("\u2705" if ok else "\u26a0\ufe0f", a["email"], "login OK, " + note if ok else note))
+            print("CHECK %s -> %s %s (pwlen=%d)" % (a["email"], ok, note, len(a["pw"])))
+            tail = "" if ok else " [saved password length: %d]" % len(a["pw"])
+            out.append("  %s %s \u2014 %s%s" % ("\u2705" if ok else "\u26a0\ufe0f", a["email"], "login OK, " + note if ok else note, tail))
             time.sleep(2)
         tg("Denwix key-bot login test\n" + "\n".join(out))
         return 0
