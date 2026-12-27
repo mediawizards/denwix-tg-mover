@@ -1,0 +1,25 @@
+name: keybot
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # every ~10 min: replace any dead 1fichier key
+  workflow_dispatch: {}
+  repository_dispatch:
+    types: [f1-key-dead]
+permissions:
+  contents: read
+concurrency:
+  group: keybot
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q requests
+      - name: replace dead 1fichier keys
+        env:
+          FADMIN_SECRET: ${{ secrets.FADMIN_SECRET }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python3 keybot.py
