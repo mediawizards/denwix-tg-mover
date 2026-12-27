@@ -117,19 +117,30 @@ def check_login(email, password):
     s = requests.Session()
     s.headers["User-Agent"] = UA
     try:
-        s.post(LOGIN, data={"mail": email, "pass": password, "lt": "on", "valider": "Sign in"},
-               timeout=TIMEOUT)
+        s.get(LOGIN, timeout=TIMEOUT)  # init cookies / consent first
+        lr = s.post(LOGIN, data={"mail": email, "pass": password, "lt": "on", "valider": "Sign in"},
+                    timeout=TIMEOUT)
+        ltxt = lr.text
         html = s.get(PARAMS, timeout=TIMEOUT).text
     except Exception as e:
         return False, "network:%s" % type(e).__name__
-    if "Logout" not in html and "logout.pl" not in html.lower():
-        if re.search(r"2fa|two-factor|authentication code", html, re.I):
-            return False, "needs_2fa"
-        return False, "login_failed"
-    if not TOKEN_RE.search(html):
-        return False, "no_console_token"
-    state = "key on" if "Disable API access" in html else "key off"
-    return True, state
+    if "Logout" in html or "logout.pl" in html.lower():
+        if not TOKEN_RE.search(html):
+            return False, "logged_in_no_console_token"
+        return True, ("key on" if "Disable API access" in html else "key off")
+    low = (ltxt + " " + html).lower()
+    for pat, why in (
+        (r"attention required|cloudflare|cf-chl|just a moment", "cloudflare_block"),
+        (r"your (e-?mail|login) .{0,20}(password).{0,20}(incorrect|wrong)|incorrect|invalid password|identifiants", "bad_password"),
+        (r"2fa|two-factor|authentication code|double authentification", "needs_2fa"),
+        (r"captcha", "captcha"),
+        (r"limit access|restricted|by ip|by country|not allowed|blocked", "ip_or_country_block"),
+    ):
+        if re.search(pat, low):
+            return False, why
+    # Unknown: surface a short, secret-free marker of what came back.
+    snippet = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ltxt))[:160]
+    return False, "login_failed (status=%s; %s)" % (lr.status_code, snippet)
 
 
 def regen_key(email, password):
