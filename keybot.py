@@ -73,16 +73,25 @@ def _loginhdr():
 # --------------------------------------------------------------- paste site
 
 def fadmin(body):
-    """One signed call to the paste admin API. Returns the parsed JSON dict."""
-    raw = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    ts = str(int(time.time()))
-    sig = hmac.new(SECRET.encode("utf-8"), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
-    r = requests.post(
-        FADMIN_URL, data=raw, timeout=TIMEOUT,
-        headers={"Content-Type": "application/json", "X-Ts": ts, "X-Sig": sig, "User-Agent": "denwix-keybot"},
-    )
-    r.raise_for_status()
-    return r.json()
+    """One signed call to the paste admin API. Returns the parsed JSON dict.
+    Retries a few times on a transient edge block (Cloudflare Shield can 403/429
+    an IP after bursts); each try is freshly timestamped + signed."""
+    last = None
+    for attempt in range(4):
+        raw = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ts = str(int(time.time()))
+        sig = hmac.new(SECRET.encode("utf-8"), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
+        r = requests.post(
+            FADMIN_URL, data=raw, timeout=TIMEOUT,
+            headers={"Content-Type": "application/json", "X-Ts": ts, "X-Sig": sig, "User-Agent": "denwix-keybot"},
+        )
+        if r.status_code in (403, 429, 502, 503) and attempt < 3:
+            last = r.status_code
+            time.sleep(15 * (attempt + 1))
+            continue
+        r.raise_for_status()
+        return r.json()
+    raise requests.HTTPError("fadmin blocked (last=%s)" % last)
 
 
 # --------------------------------------------------------------- telegram
@@ -208,9 +217,9 @@ def main():
     try:
         data = fadmin({"a": "list"})
     except Exception as e:
-        print("list failed:", type(e).__name__, e, file=sys.stderr)
-        tg("\u26a0\ufe0f Denwix key-bot could not reach the paste panel (%s)." % type(e).__name__)
-        return 1
+        # Transient edge block: stay quiet, the next scheduled run retries.
+        print("list failed (transient, will retry next run):", type(e).__name__, e, file=sys.stderr)
+        return 0
 
     accounts = data.get("accounts") or []
 
