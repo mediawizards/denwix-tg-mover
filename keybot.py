@@ -52,6 +52,24 @@ KEY_RE = re.compile(r'id="my_apk">\s*([A-Za-z0-9=_.\-]{16,128})\s*</pre>')
 TIMEOUT = 40
 
 
+def _session():
+    """A requests session that looks like a consented browser (show_cm=no is
+    the cookie 1fichier sets once the cookie banner is dismissed; without it
+    the site swallows the sign-in and returns the home page)."""
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    s.cookies.set("show_cm", "no", domain=".1fichier.com")
+    return s
+
+
+def _form(email, password):
+    return {"mail": email, "pass": password, "lt": "on", "valider": "Sign in"}
+
+
+def _loginhdr():
+    return {"Referer": LOGIN, "Origin": "https://1fichier.com"}
+
+
 # --------------------------------------------------------------- paste site
 
 def fadmin(body):
@@ -114,12 +132,10 @@ def _toggle(s):
 def check_login(email, password):
     """Safe test: sign in and reach the console, but NEVER touch the key.
     Returns (True, note) if the datacenter IP can log in, else (False, reason)."""
-    s = requests.Session()
-    s.headers["User-Agent"] = UA
+    s = _session()
     try:
         s.get(LOGIN, timeout=TIMEOUT)  # init cookies / consent first
-        lr = s.post(LOGIN, data={"mail": email, "pass": password, "lt": "on", "valider": "Sign in"},
-                    timeout=TIMEOUT)
+        lr = s.post(LOGIN, data=_form(email, password), headers=_loginhdr(), timeout=TIMEOUT)
         ltxt = lr.text
         html = s.get(PARAMS, timeout=TIMEOUT).text
     except Exception as e:
@@ -145,11 +161,10 @@ def check_login(email, password):
 
 def regen_key(email, password):
     """Sign in and return (new_key, None) or (None, reason). Never logs secrets."""
-    s = requests.Session()
-    s.headers["User-Agent"] = UA
+    s = _session()
     try:
-        s.post(LOGIN, data={"mail": email, "pass": password, "lt": "on", "valider": "Sign in"},
-               timeout=TIMEOUT)
+        s.get(LOGIN, timeout=TIMEOUT)
+        s.post(LOGIN, data=_form(email, password), headers=_loginhdr(), timeout=TIMEOUT)
     except Exception as e:
         return None, "login_error:%s" % type(e).__name__
 
