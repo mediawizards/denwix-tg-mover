@@ -153,6 +153,18 @@ def check_login(email, password):
         if not TOKEN_RE.search(html):
             return False, "logged_in_no_console_token"
         return True, ("key on" if "Disable API access" in html else "key off")
+    why = _classify_login(ltxt, html)
+    if why:
+        return False, why
+    # Unknown: surface a short, secret-free marker of what came back.
+    snippet = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ltxt))[:160]
+    return False, "login_failed (status=%s; %s)" % (lr.status_code, snippet)
+
+
+def _classify_login(ltxt, html):
+    """Name a sign-in failure from the pages 1fichier returned, or None if the
+    cause is not clear. Shared by the safe probe and the real key regen so the
+    panel shows the same 'Wrong password' / '2FA' / block reason either way."""
     low = (ltxt + " " + html).lower()
     for pat, why in (
         (r"attention required|cloudflare|cf-chl|just a moment", "cloudflare_block"),
@@ -162,10 +174,8 @@ def check_login(email, password):
         (r"limit access|restricted|by ip|by country|not allowed|blocked", "ip_or_country_block"),
     ):
         if re.search(pat, low):
-            return False, why
-    # Unknown: surface a short, secret-free marker of what came back.
-    snippet = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ltxt))[:160]
-    return False, "login_failed (status=%s; %s)" % (lr.status_code, snippet)
+            return why
+    return None
 
 
 def regen_key(email, password):
@@ -173,7 +183,7 @@ def regen_key(email, password):
     s = _session()
     try:
         s.get(LOGIN, timeout=TIMEOUT)
-        s.post(LOGIN, data=_form(email, password), headers=_loginhdr(), timeout=TIMEOUT)
+        ltxt = s.post(LOGIN, data=_form(email, password), headers=_loginhdr(), timeout=TIMEOUT).text
     except Exception as e:
         return None, "login_error:%s" % type(e).__name__
 
@@ -184,9 +194,8 @@ def regen_key(email, password):
     except Exception as e:
         return None, "check_error:%s" % type(e).__name__
     if "Logout" not in chk and "logout.pl" not in chk.lower():
-        if re.search(r"2fa|two-factor|authentication code|double", chk, re.I):
-            return None, "needs_2fa"
-        return None, "login_failed"
+        # Give the exact cause so the panel can show "Wrong password" etc.
+        return None, (_classify_login(ltxt, chk) or "login_failed")
 
     # api=1 toggles: if the key is on it turns off, a second call makes a new
     # one and shows it. At most three tries (fresh Token each time).
