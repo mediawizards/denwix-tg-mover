@@ -287,9 +287,13 @@ def main():
         tg("Denwix key-bot login test\n" + "\n".join(out))
         return 0
 
-    # A dead key, or a brand-new account the owner added with only an e-mail +
-    # password (st 'nokey') for the bot to mint the first key.
-    need = [a for a in accounts if a.get("st") in ("dead", "nokey") and (a.get("email") or "").strip()]
+    # Accounts the server says need a fresh key: dead keys, brand-new accounts
+    # with only an e-mail + password (st 'nokey'), and CDN-off accounts (a new
+    # key clears CDN-off on the owner's accounts; the server caps the retries).
+    # Fall back to st for an older server that does not send 'needkey'.
+    need = [a for a in accounts
+            if (a.get("needkey") or a.get("st") in ("dead", "nokey"))
+            and (a.get("email") or "").strip()]
     # FORCE=email1,email2 regenerates those accounts even if not due (a safe
     # "rotate / test this account now"); handy to prove the bot end to end.
     force = {x.strip().lower() for x in os.environ.get("FORCE", "").split(",") if x.strip()}
